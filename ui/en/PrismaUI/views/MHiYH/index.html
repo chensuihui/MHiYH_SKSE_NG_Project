@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>MHiYH Management</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="screen-shade"></div>
+    <main class="app-shell" aria-label="My Home Is Your Home management interface">
+        <header class="topbar">
+            <div class="brand-block">
+                <p class="eyebrow">MY HOME IS YOUR HOME</p>
+                <h1 id="page-title">Resident Schedules</h1>
+            </div>
+
+            <div class="topbar-actions">
+                <div id="resident-summary" class="resident-total">
+                    <span id="resident-count">0</span> residents
+                </div>
+                <button id="close-button" class="icon-button" type="button" aria-label="Close">×</button>
+            </div>
+        </header>
+
+        <section id="schedules-page" class="workspace page-view">
+            <aside class="resident-panel">
+                <label class="search-box">
+                    <span>Search</span>
+                    <input id="resident-search" type="text" autocomplete="off" placeholder="Name or slot…">
+                </label>
+                <div id="resident-list" class="resident-list" role="listbox"></div>
+                <div id="empty-residents" class="empty-state hidden">
+                    No registered residents match this search.
+                </div>
+            </aside>
+
+            <section class="editor-panel">
+                <div id="no-selection" class="no-selection">
+                    <div class="house-mark">⌂</div>
+                    <h2>Select a resident</h2>
+                    <p>Choose a resident on the left to edit their daily package times.</p>
+                </div>
+
+                <div id="schedule-editor" class="schedule-editor hidden">
+                    <div class="resident-heading">
+                        <div>
+                            <p class="slot-label" id="selected-slot">SLOT —</p>
+                            <h2 id="selected-name">Resident</h2>
+                        </div>
+                        <div class="legend">
+                            <span><i class="status-dot configured"></i> enabled by dialogue</span>
+                            <span><i class="status-dot inactive"></i> no configured location</span>
+                        </div>
+                    </div>
+
+                    <div id="schedule-grid" class="schedule-grid"></div>
+
+                    <footer class="editor-footer">
+                        <div class="footer-note">
+                            <strong>Package locations and ordinary enabled states remain dialogue-owned.</strong>
+                            This panel changes time windows and Guard mode.
+                        </div>
+                        <div class="footer-actions">
+                            <button id="reset-button" class="button secondary" type="button">Restore defaults</button>
+                            <button id="apply-button" class="button primary" type="button">Apply changes</button>
+                        </div>
+                    </footer>
+                </div>
+            </section>
+        </section>
+
+    </main>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <script src="app.js"></script>
+</body>
+</html>

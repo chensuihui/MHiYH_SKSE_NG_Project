@@ -9,6 +9,9 @@ namespace
     constexpr RE::FormID kSleepKeywordID = 0x802;
     constexpr RE::FormID kWorkKeywordID = 0x803;
     constexpr RE::FormID kGuardKeywordID = 0x804;
+    constexpr RE::FormID kBreakfastKeywordID = 0x812;
+    constexpr RE::FormID kLunchKeywordID = 0x813;
+    constexpr RE::FormID kDinnerKeywordID = 0x814;
 
     RE::ExtraLinkedRef* GetOrCreateExtraLinkedRef(RE::TESObjectREFR* owner)
     {
@@ -107,7 +110,10 @@ namespace MMTYH::LinkedRefs
             LookupKeyword(kHomeKeywordID),
             LookupKeyword(kSleepKeywordID),
             LookupKeyword(kWorkKeywordID),
-            LookupKeyword(kGuardKeywordID)
+            LookupKeyword(kGuardKeywordID),
+            LookupKeyword(kBreakfastKeywordID),
+            LookupKeyword(kLunchKeywordID),
+            LookupKeyword(kDinnerKeywordID)
         };
 
         if (std::ranges::any_of(keywords, [](const auto* keyword) {
@@ -130,7 +136,10 @@ namespace MMTYH::LinkedRefs
                     data.home.referenceID,
                     data.sleep.referenceID,
                     data.work.referenceID,
-                    data.guard.referenceID
+                    data.guard.referenceID,
+                    data.breakfast.referenceID,
+                    data.lunch.referenceID,
+                    data.dinner.referenceID
                 };
 
                 bool actorRepaired = false;
