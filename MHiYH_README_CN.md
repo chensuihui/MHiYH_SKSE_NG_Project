@@ -1,222 +1,188 @@
 # MHiYH SKSE NG Project
 
-这是 **My Home Is Your Home SKSE NG** 的原生 SKSE/CommonLibSSE-NG 后端工程，用于 Skyrim Special Edition 与 Anniversary Edition。
+这是 **My Home Is Your Home SKSE NG** 的原生 SKSE/CommonLibSSE-NG 后端工程，适用于 Skyrim Special Edition 与 Anniversary Edition。
 
-本仓库主要包含 Mod 的 C++ DLL 数据层，以及供 Papyrus 调用的 Native 接口声明。当前源代码版本为 **0.2.0**，构建产物为 `MHiYH.dll`。
+当前源代码版本为 **0.6.3**，构建产物为 `MHiYH.dll`。此分支包含可选 Prisma UI 日程管理集成，详见 [PRISMA_UI_PATCH_README_CN.md](PRISMA_UI_PATCH_README_CN.md)。
 
-> 本仓库并不是完整的可游玩 Mod 安装包。配套的 `MHiYH.esl`、Quest、AI Package、对话记录、已编译 Papyrus 脚本和发布文件由其他构建流程生成并单独打包。
+> 本仓库包含 DLL 原生数据层与 Papyrus 脚本源码及 ui/ 下的中英文界面。配套的 `MHiYH.esl`、Quest、AI Package、已编译 PEX 和发布安装包由其他流程维护。
 
-[English README](README.md)
+[English README](MHiYH_README.md)
 
 ## 当前功能
 
-- 使用固定容量的原生数据库，最多登记 **1,000 名 Resident**。
-- 为每名 Resident 分配稳定的 `0–999` Slot。
-- 分别保存以下四类 Marker 数据：
-  - Home
-  - Sleep
-  - Work
-  - Guard
-- 为每名 Resident 预留 Home、Sleep、Work、Guard 的独立 Schedule 数据。
-- 提供 Papyrus Native API，用于：
-  - 登记与注销 Resident；
-  - 查询 Resident 状态与 Slot；
-  - 设置、读取和清除 Marker；
-  - 保存和读取 Schedule；
-  - 查询 Home Package 是否允许执行。
-- 通过运行时 `ExtraLinkedRef`，让共享 ESL Package 能够为不同 Actor 解析各自独立的目标 Marker。
-- 使用 SKSE co-save 序列化原生数据库，并在加载存档时执行 FormID 重映射。
-- 在读取存档后自动修复 Actor 的运行时 Linked Reference。
-- 基于 CommonLibSSE-NG 构建，兼容多个 Skyrim SE/AE Runtime。
+- 最多登记 **1,000 名 Resident**，使用稳定的 `0–999` Slot。
+- 每名 Resident 分别保存 Home、Breakfast、Lunch、Dinner、Sleep、Work、Guard Marker。
+- 每名 Resident 独立保存 Breakfast、Lunch、Dinner、Sleep、Work、Guard Schedule。
+- 严格按 Breakfast > Lunch > Dinner > Sleep > Work > Guard > Home 选择唯一活动。
+- 根据游戏时间动态计算 Schedule。
+- 使用 `desiredMask` 与运行时 `appliedMask` 进行状态收敛。
+- 只把状态发生变化的 Resident Slot 加入队列。
+- 计算最近 Schedule 边界，供 `RegisterForSingleUpdateGameTime` 使用。
+- 使用现实时间低频检查直接修改游戏时间等异常跳变。
+- 提供 MCM 原子 Apply 与 Restore Defaults Native API。
+- 提供 Prisma UI Resident 日程界面，并通过首次授予时自动收藏的 Lesser Power 唤出。
+- Resident 名称支持不区分大小写的关键字搜索。
+- 为 MCM Resident 枚举维护运行时 Actor 引用与显示名称缓存。
+- 使用运行时 `ExtraLinkedRef` 为共享 Package 提供 Actor 独立目标。
+- 使用 SKSE co-save 保存数据库并执行 FormID 重映射。
+- 读档后修复 Linked Reference 与 Scheduler 运行时状态。
+- 基于 CommonLibSSE-NG 构建。
 
-## 当前 Schedule 状态
-
-当前 `0.2.0` 代码已经能够在原生数据库中保存和读取 Schedule 配置，但**尚未根据游戏时间动态填充或清除对应 Quest Alias**。
-
-每名 Resident 当前默认保存的 Schedule 数据如下：
+## Schedule 默认值
 
 | 行为 | 开始时间 | 结束时间 | 默认启用 | Radius |
 |---|---:|---:|:---:|---:|
 | Home | 00:00 | 24:00 | 是 | 1024 |
-| Sleep | 22:00 | 07:00 | 是 | 256 |
-| Work | 09:00 | 17:00 | 是 | 512 |
-| Guard | 07:00 | 22:00 | 是 | 512 |
+| Breakfast | 07:00 | 08:00 | 否 | 256 |
+| Lunch | 12:00 | 13:00 | 否 | 256 |
+| Dinner | 18:00 | 19:00 | 否 | 256 |
+| Sleep | 22:00 | 07:00 | 否 | 256 |
+| Work | 09:00 | 17:00 | 否 | 512 |
+| Guard | 07:00 | 22:00 | 否 | 512 |
 
-当前版本中的 Schedule 仅作为数据字段保存。动态 Schedule Evaluator、按时间维护 Quest Alias，以及 SkyUI MCM 配置功能将在后续版本中实现。
+Home 始终作为最低优先级 fallback。每个可选行为都必须同时满足：
+
+1. 已设置对应 Marker；
+2. 对应 Schedule 已启用；
+3. 当前游戏时间位于开始和结束时间范围内。
+
+设置行为地点的对话会调用 `SetScheduleEnabled(..., true)`，因此会保留 MCM 中配置的时间与 Radius。三餐默认时间按 07:00–08:00、12:00–13:00、18:00–19:00 解释。
+
+对应的 No Breakfast/Lunch/Dinner/Sleep/Work/Guard 会先禁用 Schedule，再清除 Marker 与 Alias。MCM 中 Enabled 仅作只读预览，MCM 只修改时间。
 
 ## 架构
 
-DLL 负责原生持久数据与运行时 Linked Reference；ESL 和 Papyrus Controller 负责创建 Marker、管理 Quest Alias，以及驱动 Actor 重新计算 AI Package。
-
 ```text
-Papyrus / ESL Controller
-        │
-        ├─ 创建运行时 XMarker
-        ├─ 登记 Resident
-        ├─ 填充对应 Quest Alias
-        └─ 调用 Actor.EvaluatePackage()
+ActorData / Schedule
         │
         ▼
-MMTYHNative Papyrus API
-        │
-        ├─ 原生 Resident 数据库
-        ├─ Marker 与 Schedule 存储
-        ├─ ExtraLinkedRef 管理
-        └─ SKSE co-save 序列化
+C++ Schedule Evaluator
+通过 RE::Calendar 计算 desiredMask
         │
         ▼
-ESL 中的共享 AI Package
-为不同 Actor 解析各自的 Home / Sleep / Work / Guard Marker
+与运行时 appliedMask 对比
+        │
+        ▼
+只生成状态变化的 Resident Slot 队列
+        │
+        ▼
+Papyrus Schedule Manager
+        │
+        ├─ HomeQuest Alias
+        ├─ BreakfastQuest Alias
+        ├─ LunchQuest Alias
+        ├─ DinnerQuest Alias
+        ├─ SleepQuest Alias
+        ├─ WorkQuest Alias
+        └─ GuardQuest Alias
+        │
+        ▼
+Actor.EvaluatePackage()
+        │
+        ▼
+CommitAppliedAliasMask()
 ```
 
-DLL 有意避免：
+`RE::Calendar` 是当前游戏时间的数据来源。Papyrus 使用一个全局 `RegisterForSingleUpdateGameTime` 作为唤醒机制。低频现实时间 Poll 用于发现直接修改 `GameHour`、时间倒退和明显时间跳跃。
 
-- 修改 ActorBase 的 Package 数组；
-- 在运行时修改 Alias Package Data；
-- 动态创建 Quest、Package 或插件 Record。
+## Resident 枚举与搜索
 
-## Marker 类型
+MCM 使用以下接口：
 
-Papyrus Native API 使用以下整数表示 Marker 类型：
+```papyrus
+Actor Function GetActorBySlot(Int aiSlot) Global Native
+String Function GetResidentNameBySlot(Int aiSlot) Global Native
+Int Function GetNextRegisteredSlot(Int aiAfterSlot, String asNameFilter = "") Global Native
+```
 
-| 数值 | Marker 类型 |
+每个已使用的 `ActorData` Slot 都会保存 follower 的 UTF-8 full name。Papyrus 在登记时读取 ActorBase 名称并传入 DLL，MCM 的展示和搜索直接读取持久化数据库名称。
+
+搜索规则：
+
+- 输入为空或只有空格：显示所有已登记 Resident；
+- 输入非空：不区分英文字母大小写的子字符串匹配；
+- 例如 `luc` 可以匹配 `Lucy`、`Lucia` 和 `Lucky`；
+- 结果按稳定 Slot 顺序排列；
+- MCM 每页显示 10 个匹配结果，并提供上一页/下一页导航。
+
+## Marker 类型与 Activity Mask
+
+### Marker 类型
+
+| 数值 | 类型 |
 |---:|---|
 | `0` | Home |
 | `1` | Sleep |
 | `2` | Work |
 | `3` | Guard |
+| `4` | Breakfast |
+| `5` | Lunch |
+| `6` | Dinner |
 
-`LinkedRefs.cpp` 会从 `MHiYH.esl` 中读取以下 Keyword：
+### Activity Mask
 
-| Local FormID | 用途 |
+| 数值 | 行为 |
 |---:|---|
-| `0x801` | Home Marker Link |
-| `0x802` | Sleep Marker Link |
-| `0x803` | Work Marker Link |
-| `0x804` | Guard Marker Link |
-
-因此，配套 ESL 中这些 Keyword 的 Local FormID 必须与 DLL 保持一致。
+| `1` | Home |
+| `2` | Sleep |
+| `4` | Work |
+| `8` | Guard |
+| `16` | Breakfast |
+| `32` | Lunch |
+| `64` | Dinner |
 
 ## Papyrus Native API
 
-Native Script 类名固定为：
-
-```text
-MMTYHNative
-```
-
-Papyrus 声明文件位于：
+声明文件：
 
 ```text
 Scripts/Source/MMTYHNative.psc
 ```
 
-### Resident Registry
+主要接口分组：
 
-```papyrus
-Int Function RegisterActor(Actor akActor) Global Native
-Bool Function UnregisterActor(Actor akActor) Global Native
-Bool Function IsRegistered(Actor akActor) Global Native
-Int Function GetSlot(Actor akActor) Global Native
-Int Function GetRegisteredCount() Global Native
-```
-
-`RegisterActor()` 成功时返回稳定 Slot；失败时返回无效值。后续 ESL/Papyrus 逻辑可使用该 Slot 定位对应 Quest Alias。
-
-### Marker 管理
-
-```papyrus
-Bool Function SetMarker(Actor akActor, Int aiKind, ObjectReference akMarker) Global Native
-Bool Function SetMarkerLink(Actor akActor, Int aiKind, ObjectReference akMarker, Keyword akKeyword) Global Native
-Bool Function ClearMarker(Actor akActor, Int aiKind) Global Native
-Bool Function ClearMarkerLink(Actor akActor, Int aiKind, Keyword akKeyword) Global Native
-ObjectReference Function GetMarker(Actor akActor, Int aiKind) Global Native
-Bool Function HasMarker(Actor akActor, Int aiKind) Global Native
-```
-
-`SetMarkerLink()` 会在一次调用中同时：
-
-1. 将 Marker 写入原生数据库；
-2. 为 Actor 设置对应 Keyword 的运行时 Linked Reference。
-
-如果 Linked Reference 设置失败，数据库中的 Marker 改动会回滚，避免数据库与游戏运行时状态不一致。
-
-### Schedule 存储
-
-```papyrus
-Bool Function SetSchedule(Actor akActor, Int aiKind, Int aiStartHour, Int aiEndHour, Bool abEnabled, Float afRadius) Global Native
-Int Function GetScheduleStart(Actor akActor, Int aiKind) Global Native
-Int Function GetScheduleEnd(Actor akActor, Int aiKind) Global Native
-Bool Function IsScheduleEnabled(Actor akActor, Int aiKind) Global Native
-Float Function GetScheduleRadius(Actor akActor, Int aiKind) Global Native
-```
-
-当前 Schedule 输入要求：
-
-- `Start Hour`：`0–23`；
-- `End Hour`：`0–24`；
-- 开始时间与结束时间不能相同；
-- Radius 必须为有限且不小于 `0` 的数值。
-
-当前版本只负责保存这些字段，不会自动根据时间改变 Quest Alias。
-
-### 其他函数
-
-```papyrus
-Bool Function AreHomePackagesAllowed(Actor akActor) Global Native
-Function ResetDatabase() Global Native
-```
-
-`AreHomePackagesAllowed()` 当前仅在以下条件同时满足时返回 `true`：
-
-- Actor 已登记；
-- Actor 当前不是 Player Teammate。
-
-`ResetDatabase()` 会清空 DLL 运行时数据库，应谨慎调用。
-
-## Linked Reference 机制
-
-每名 Resident 可以通过不同 Keyword 绑定独立的运行时 Marker：
-
-```text
-Actor
-├─ Home Keyword  → Home Marker
-├─ Sleep Keyword → Sleep Marker
-├─ Work Keyword  → Work Marker
-└─ Guard Keyword → Guard Marker
-```
-
-ESL 中的共享 Package 不需要为每个 Resident 保存独立位置。Package 通过对应 Named Linked Reference，在执行时解析当前 Actor 自己的 Marker。
-
-存档加载完成后，DLL 会在 SKSE `kPostLoadGame` 消息中调用 Linked Reference 修复逻辑，根据 co-save 数据重新建立这些运行时绑定。
+- Resident 登记、注销、Slot 查询与枚举；
+- Marker 与 Linked Reference 管理；
+- Schedule 读取和写入；
+- MCM 原子 Apply 与 Restore Defaults；
+- 动态 Schedule 变化队列；
+- desired/applied Alias Mask 提交与失败重试；
+- 最近时间边界计算；
+- 游戏时间异常跳变检测；
+- 数据库重置和 Package 执行资格检查。
 
 ## 序列化
 
-插件通过 SKSE co-save 保存已登记 Resident。
-
-当前序列化标识：
+当前标识：
 
 ```text
 Unique ID:  MYHM
 Record:     DATA
-Version:    1
+Version:    4
+Name:       3
+Schedule:   2
+Legacy:     1
 ```
 
-保存内容包括：
+版本 1、2、3 的 co-save 均可读取。版本 4 新增三餐 Marker 和 Schedule；迁移后它们保持默认禁用。版本 1 还会禁用旧 Sleep、Work、Guard。没有保存名称的早期记录需要重新执行一次 Set Home 才能补写名称。
 
-- Actor Reference FormID；
-- Actor Base FormID；
-- 稳定 Slot；
-- Home、Sleep、Work、Guard Marker 数据；
-- Marker 所在 Cell 与 Worldspace FormID；
+序列化内容：
+
+- Actor Reference 与 Actor Base FormID；
+- 稳定 Resident Slot；
+- Home、Breakfast、Lunch、Dinner、Sleep、Work、Guard Marker；
+- Cell 与 Worldspace FormID；
 - Marker 坐标与旋转；
-- Schedule 配置。
+- Schedule 配置；
+- Resident UTF-8 full name。
 
-加载时，DLL 会通过 SKSE Serialization Interface 重映射 FormID。无法解析或已经失效的 Actor/Reference 不应继续作为有效记录使用。
+以下运行时数据不会写入 co-save，而是在读档后重建：
 
-开始新游戏、返回主菜单或加载不同存档时，Revert 回调会清空当前原生数据库，避免不同存档之间残留数据。
+- Actor 指针缓存；
+- applied Alias Mask；
+- 时间检测基线。
 
-## 环境要求
+## 构建要求
 
 - Windows 10 或更高版本；
 - Visual Studio 2022；
@@ -224,33 +190,13 @@ Version:    1
 - CMake 3.24 或更高版本；
 - vcpkg；
 - CommonLibSSE-NG；
-- 支持 C++23 的编译器。
-
-仓库已经包含：
-
-- `vcpkg.json`；
-- `vcpkg-configuration.json`；
-- `triplets/x64-windows-v143.cmake`。
-
-自定义 Triplet 会将工程及静态依赖固定到 MSVC `14.38.33130`，用于避免不同 MSVC STL ABI 版本混用时出现类似以下链接错误：
-
-```text
-unresolved external symbol __std_search_1
-```
+- C++23。
 
 ## 构建
 
-在仓库根目录打开 PowerShell。
-
-如果此前的 `build` 目录曾使用其他 MSVC 小版本配置，应先完整删除：
-
 ```powershell
 Remove-Item -Recurse -Force .\build -ErrorAction SilentlyContinue
-```
 
-配置工程。请根据本机环境修改 vcpkg 路径：
-
-```powershell
 cmake -S . -B build `
   -G "Visual Studio 17 2022" `
   -A x64 `
@@ -258,89 +204,116 @@ cmake -S . -B build `
   -DCMAKE_TOOLCHAIN_FILE=C:/dev/vcpkg/scripts/buildsystems/vcpkg.cmake `
   -DVCPKG_TARGET_TRIPLET=x64-windows-v143 `
   -DVCPKG_OVERLAY_TRIPLETS="$PWD/triplets"
-```
 
-构建 Release：
-
-```powershell
 cmake --build build --config Release
 ```
 
-生成的 SKSE 插件文件名为：
+输出文件为 `MHiYH.dll`，运行日志为 `MHiYH.log`。
 
-```text
-MHiYH.dll
-```
+## 更新日志
 
-运行日志写入 SKSE 日志目录：
+### 0.5.0
 
-```text
-MHiYH.log
-```
+- 新增 Prisma UI API v2 Bridge 与原创 Resident 日程管理界面。
+- 新增 `MHiYHPrismaUI.esl` Lesser Power 入口，首次安装时自动授予并收藏。
+- 复用现有数据库、Scheduler、Papyrus 刷新函数、序列化格式与 MCM 后备页面。
+- 新增可重复生成 ESL 和打包运行时安装包的工具。
 
-配置过程中，应确认以下两个阶段都使用：
 
-```text
-VC/Tools/MSVC/14.38.33130
-```
+### 0.4.0
 
-需要检查的日志位置包括：
+- 新增 Breakfast、Lunch、Dinner Marker/Schedule，默认时间分别为 07:00–08:00、12:00–13:00、18:00–19:00。
+- 严格保证只激活一个 Package，优先级为 Breakfast > Lunch > Dinner > Sleep > Work > Guard > Home。
+- 序列化升级为版本 4，并兼容迁移版本 1/2/3。
+- Linked Reference 修复、Papyrus Alias 调度和 MCM 时间编辑扩展到全部七种行为。
+- MCM 中所有 Enabled 控件继续保持只读；地点写入和 Package 启停由对话负责。
+- Controller 新增三餐 Quest/Keyword 以及事务式 Move Home。
+- 新增 SSEEdit 构建脚本，用于创建 ESL 中的 Keyword、Eat Package、Quest、Dialogue、INFO Fragment 与 Area 子选项链接。
 
-```text
-Detecting compiler hash for triplet x64-windows-v143
-Check for working CXX compiler
-```
+### 0.3.5
 
-如果 vcpkg 依赖与本工程使用的 MSVC 小版本不同，不应继续链接，应删除 `build` 目录和相关错误缓存后重新配置。
+- 在 `ActorData` 中新增固定长度 UTF-8 `fullName` 字段，Resident 登记时直接把 follower full name 写入原生数据库。
+- 序列化版本升级为 3，并兼容读取版本 1/2 co-save；旧条目会在 Actor 可解析时自动补写名称。
+- MCM Resident 名称和搜索均直接读取原生数据库，不再通过 Home Quest Alias 动态推导名称。
+- 移除容易误解为“预设/退出”弹窗的 `AddMenuOption` 下拉控件，改为右栏可直接单击选择的 Resident 列表。
+- 工程版本更新为 0.3.5，MCM 脚本版本更新为 5。
+- 必须重新构建 `MHiYH.dll` 并重新编译 `MHiYHMCM.pex`；不需要修改 ESL。
 
-## 工程结构
+### 0.3.4
 
-```text
-MHiYH_SKSE_NG_Project/
-├─ CMakeLists.txt
-├─ CMakePresets.json
-├─ README.md
-├─ README_CN.md
-├─ vcpkg.json
-├─ vcpkg-configuration.json
-├─ triplets/
-│  └─ x64-windows-v143.cmake
-├─ include/
-│  ├─ PCH.h
-│  └─ MMTYH/
-│     ├─ Database.h
-│     ├─ LinkedRefs.h
-│     ├─ Papyrus.h
-│     ├─ Plugin.h
-│     ├─ Serialization.h
-│     └─ Types.h
-├─ src/
-│  ├─ Database.cpp
-│  ├─ LinkedRefs.cpp
-│  ├─ Papyrus.cpp
-│  ├─ Plugin.cpp
-│  └─ Serialization.cpp
-└─ Scripts/
-   └─ Source/
-      └─ MMTYHNative.psc
-```
+- 修复 Resident 菜单名称：MCM 现在优先通过 Home Quest 的 `ResidentXXX` Alias 解析每个稳定 Slot，并在 Papyrus 中读取 Actor 的显示名称。
+- Home Quest Alias 现在是 MCM 获取 Actor 与名称的权威桥接路径，正常 Resident 选择不再依赖 Native Actor/String 返回值封送。
+- 增加 ActorBase 名称回退；DLL Resident 名称缓存仅保留为最终兼容回退。
+- 选择 Resident 时也通过同一 Home Quest Alias 获取 Actor，使对应 Sleep、Work、Guard 控件可以正常编辑。
+- 移除构造 Resident 菜单时逐项执行的 `Debug.Trace`，避免某些日志显示 Mod 把调试文本覆盖到 MCM 界面上。
+- 确认 Resident 选择器使用 SkyUI 标准的 `AddMenuOption` / `SetMenuDialogOptions` 控件。弹窗一次显示当前高亮项，通过方向键上下切换，按 Enter 接受。
+- 修复版本漂移：`MHiYH.log` 的运行时版本现在直接来自 CMake 工程版本，不再由 `Plugin.h` 单独硬编码。
+- 工程版本更新为 0.3.4，MCM 脚本版本更新为 4。
+- 必须重新构建 `MHiYH.dll` 并重新编译 `MHiYHMCM.pex`；不需要修改 ESL。
 
-## 计划功能
+### 0.3.3
 
-- 为每名 Resident 动态启用或关闭 Sleep、Work、Guard Schedule；
-- 根据游戏时间维护对应 Quest Alias；
-- 使用 SkyUI MCM 配置每名 Resident 的 Schedule；
-- Book of Homies / Resident Registry 管理界面；
-- Guard Torch 行为；
-- 从旧版 MHiYH 实现迁移数据；
-- 为自定义随从框架提供更多兼容接口。
+- 尝试通过把 `GetResidentNameBySlot` 返回类型改为 `std::string` 改善 Native 字符串封送。
+- 移除原来的 `RE::BSFixedString` 返回路径；该路径可能导致 DLL 内部搜索和日志已有正确名称，但 Papyrus 收到 `None`。
+- 为 MCM 已显示匹配数量但 Native 名称为空的情况增加回退显示。
+- MCM 现在会把空名称或 `None` 名称视为无效，并回退显示为 `Resident <slot>`。
+- 每次打开 Resident 下拉菜单时都会构造新的局部字符串数组，避免旧存档中的持久数组残留 `None`。
+- 新增每个匹配 Resident 和每个传给 SkyUI 的菜单字符串调试日志。
+- MCM 脚本版本提升到 3，旧存档升级时会清除过时的 Resident 菜单数组。
+- 工程版本从 0.3.2 更新为 0.3.3。
+- 必须重新构建 `MHiYH.dll` 并重新编译 `MHiYHMCM.pex`。Papyrus Native 声明没有变化，因此 `MMTYHNative.pex` 不需要重新编译。
 
-以上内容属于计划功能，不代表当前 `0.2.0` 源代码已经实现。
+### 0.3.2
+
+
+- 将 DLL 已实现的 `GetResidentNameBySlot` 公开为 Papyrus Native 接口。
+- MCM Resident 列表改为使用与 DLL 关键字过滤完全相同的 Resident 名称来源。
+- Resident Slot 不再因为 `GetActorBySlot` 暂时无法解析 Actor 而被直接从下拉菜单中丢弃。
+- 打开 Resident 下拉菜单时会再次查询 DLL，避免 SkyUI 页面刷新延迟导致新搜索词或新登记 Resident 没有进入菜单。
+- 新增 MCM 调试日志，记录已接受的搜索文本和匹配到的 Resident 数量。
+- 提升 MCM 脚本版本，并在旧存档升级时清除过时的搜索、选择和数组缓存。
+- 英文名称继续使用去除首尾空格、不区分大小写的关键字包含匹配；非 ASCII 名称使用 UTF-8 子字符串匹配。
+- 由于 Native 声明和 MCM 脚本发生变化，必须重新编译 `MMTYHNative.pex` 与 `MHiYHMCM.pex`。
+- 工程版本从 0.3.1 更新为 0.3.2。
+
+### 0.3.1
+
+- 修复 Set Home 后 MCM 能检测到数据库数量，但 Resident 下拉菜单为空的问题。
+- `RegisterActor` 现在会缓存调用时收到的实时 Actor 引用。
+- 新增每个 Slot 的运行时 Resident 显示名称缓存。
+- 增强通过 Actor Reference FormID 恢复 Actor 的逻辑。
+- Resident 搜索改为去除首尾空格、不区分大小写的关键字包含匹配。
+- 空字符串或纯空格搜索会返回所有已登记 Resident。
+- 新增登记 Resident、首次枚举结果、Actor 解析失败和 Schedule Enabled 改动日志。
+- 确认 Set Sleep、Set Work、Set Guard 对话会保留默认时间和 Radius，并把对应 Schedule 写为 `enabled=true`。
+- 将 `Scripts/Source/MMTYHNative.psc` 同步到 0.3.x DLL 已实现的完整 Native API。
+- 工程版本从 0.3.0 更新为 0.3.1。
+
+### 0.3.0
+
+- 实现动态 Schedule Evaluator。
+- 实现 desired/applied Alias Mask 与变化 Slot 队列。
+- 实现最近游戏时间边界计算。
+- 实现现实时间低频游戏时间异常检测。
+- 新增 MCM Schedule API：
+  - `SetActivitySchedules`
+  - `ResetActivitySchedules`
+  - Schedule Getter 与 Enabled Setter
+- Sleep、Work、Guard 默认状态改为禁用。
+- 序列化版本升级为 2，并支持版本 1 迁移。
+- 增加读档后的 Schedule 失效与重建流程。
+
+### 0.2.0
+
+- 实现最多 1,000 名 Resident 的原生数据库。
+- 实现稳定 Slot 与四类独立 Marker 数据。
+- 实现运行时 Linked Reference 管理。
+- 实现 SKSE co-save 与 FormID 重映射。
 
 ## Credits
 
 - 原始概念：**My Home Is Your Home**，作者 Volek；
 - Skyrim Special Edition 转换工作归功于 Allie1718，以及原 Mod 文档中列出的其他贡献者；
-- 本仓库是独立的 SKSE/CommonLibSSE-NG 重构，不包含原插件的源代码。
+- 本仓库为独立 SKSE/CommonLibSSE-NG 重构。
 
-开发过程中使用了 AI 工具辅助代码草拟、分析、调试与文档编写。最终架构决策、代码整合、修正、打包和游戏内验证由项目作者完成。
+开发过程中使用 AI 工具辅助代码草拟、分析、调试与文档编写。最终架构决策、代码整合、打包和游戏内验证由项目作者完成。

@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>MHiYH 管理界面</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="screen-shade"></div>
+    <main class="app-shell" aria-label="My Home Is Your Home 管理界面">
+        <header class="topbar">
+            <div class="brand-block">
+                <p class="eyebrow">MY HOME IS YOUR HOME</p>
+                <h1 id="page-title">家庭成员日程</h1>
+            </div>
+
+            <div class="topbar-actions">
+                <div id="resident-summary" class="resident-total">
+                    <span id="resident-count">0</span> 名家庭成员
+                </div>
+                <button id="close-button" class="icon-button" type="button" aria-label="关闭">×</button>
+            </div>
+        </header>
+
+        <section id="schedules-page" class="workspace page-view">
+            <aside class="resident-panel">
+                <label class="search-box">
+                    <span>搜索</span>
+                    <input id="resident-search" type="text" autocomplete="off" placeholder="姓名或槽位……">
+                </label>
+                <div id="resident-list" class="resident-list" role="listbox"></div>
+                <div id="empty-residents" class="empty-state hidden">
+                    没有符合搜索条件的已登记家庭成员。
+                </div>
+            </aside>
+
+            <section class="editor-panel">
+                <div id="no-selection" class="no-selection">
+                    <div class="house-mark">⌂</div>
+                    <h2>选择家庭成员</h2>
+                    <p>从左侧选择家庭成员，以编辑其每日程序包时间。</p>
+                </div>
+
+                <div id="schedule-editor" class="schedule-editor hidden">
+                    <div class="resident-heading">
+                        <div>
+                            <p class="slot-label" id="selected-slot">槽位 —</p>
+                            <h2 id="selected-name">家庭成员</h2>
+                        </div>
+                        <div class="legend">
+                            <span><i class="status-dot configured"></i> 已通过对话启用</span>
+                            <span><i class="status-dot inactive"></i> 尚未设置地点</span>
+                        </div>
+                    </div>
+
+                    <div id="schedule-grid" class="schedule-grid"></div>
+
+                    <footer class="editor-footer">
+                        <div class="footer-note">
+                            <strong>程序包地点及普通启用状态仍由对话控制。</strong>
+                            此面板用于修改时间段和守卫模式。
+                        </div>
+                        <div class="footer-actions">
+                            <button id="reset-button" class="button secondary" type="button">恢复默认值</button>
+                            <button id="apply-button" class="button primary" type="button">应用更改</button>
+                        </div>
+                    </footer>
+                </div>
+            </section>
+        </section>
+
+    </main>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <script src="app.js"></script>
+</body>
+</html>

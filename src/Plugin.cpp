@@ -2,6 +2,8 @@
 
 #include "MMTYH/LinkedRefs.h"
 #include "MMTYH/Papyrus.h"
+#include "MMTYH/PrismaUI.h"
+#include "MMTYH/Scheduler.h"
 #include "MMTYH/Serialization.h"
 
 #include <memory>
@@ -31,8 +33,29 @@ namespace
             return;
         }
 
-        if (message->type == SKSE::MessagingInterface::kPostLoadGame) {
+        auto& prismaUI = MMTYH::PrismaUIManager::GetSingleton();
+
+        switch (message->type) {
+        case SKSE::MessagingInterface::kDataLoaded:
+            prismaUI.Initialize();
+            break;
+
+        case SKSE::MessagingInterface::kNewGame:
+            prismaUI.OnGameReady();
+            break;
+
+        case SKSE::MessagingInterface::kPostLoadGame:
+        {
+            auto& scheduler = MMTYH::Scheduler::GetSingleton();
+            scheduler.InvalidateAllAppliedMasks();
+            scheduler.ResetClockBaseline();
             MMTYH::LinkedRefs::RepairAll();
+            prismaUI.OnGameReady();
+            break;
+        }
+
+        default:
+            break;
         }
     }
 }
