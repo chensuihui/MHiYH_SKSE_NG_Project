@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.24)
 
 project(
     MHiYH
-    VERSION 0.6.3.0
+    VERSION 0.6.4.0
     LANGUAGES CXX
 )
 

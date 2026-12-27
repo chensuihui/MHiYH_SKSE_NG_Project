@@ -2,7 +2,7 @@
 
 这是 **My Home Is Your Home SKSE NG** 的原生 SKSE/CommonLibSSE-NG 后端工程，适用于 Skyrim Special Edition 与 Anniversary Edition。
 
-当前源代码版本为 **0.6.3**，构建产物为 `MHiYH.dll`。此分支包含可选 Prisma UI 日程管理集成，详见 [PRISMA_UI_PATCH_README_CN.md](PRISMA_UI_PATCH_README_CN.md)。
+当前源代码版本为 **0.6.4**，构建产物为 `MHiYH.dll`。此分支包含可选 Prisma UI 日程管理集成，详见 [PRISMA_UI_PATCH_README_CN.md](PRISMA_UI_PATCH_README_CN.md)。
 
 > 本仓库包含 DLL 原生数据层与 Papyrus 脚本源码及 ui/ 下的中英文界面。配套的 `MHiYH.esl`、Quest、AI Package、已编译 PEX 和发布安装包由其他流程维护。
 
@@ -92,8 +92,10 @@ MCM 使用以下接口：
 ```papyrus
 Actor Function GetActorBySlot(Int aiSlot) Global Native
 String Function GetResidentNameBySlot(Int aiSlot) Global Native
-Int Function GetNextRegisteredSlot(Int aiAfterSlot, String asNameFilter = "") Global Native
+Int[] Function GetResidentPage(Int aiPage, String asNameFilter = "") Global Native
 ```
+
+主包 DLL、MMTYHNative.pex 和中英文 MCM 脚本需要配套更新。GetResidentPage 一次返回登记总数、匹配总数、修正后的页码和最多十个居民槽位。旧接口 GetNextRegisteredSlot 继续可用。
 
 每个已使用的 `ActorData` Slot 都会保存 follower 的 UTF-8 full name。Papyrus 在登记时读取 ActorBase 名称并传入 DLL，MCM 的展示和搜索直接读取持久化数据库名称。
 

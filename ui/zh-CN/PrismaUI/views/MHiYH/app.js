@@ -12,6 +12,9 @@
 
     const state = {
         residents: [],
+        bySlot: new Map(),
+        rows: new Map(),
+        session: undefined,
         selectedSlot: null,
         drafts: new Map(),
         search: "",
@@ -73,7 +76,7 @@
     }
 
     function currentResident() {
-        return state.residents.find(item => item.slot === state.selectedSlot) || null;
+        return state.bySlot.get(state.selectedSlot) || null;
     }
 
     function makeDraft(resident) {
@@ -97,7 +100,7 @@
     }
 
     function isDirty(slot) {
-        const resident = state.residents.find(item => item.slot === slot);
+        const resident = state.bySlot.get(slot);
         const draft = state.drafts.get(slot);
         return Boolean(resident && draft && !draftMatchesResident(draft, resident));
     }
@@ -111,7 +114,23 @@
         );
     }
 
+    function updateRow(slot) {
+        const row = state.rows.get(slot);
+        if (!row) return;
+        const selected = slot === state.selectedSlot;
+        row.classList.toggle("selected", selected);
+        row.setAttribute("aria-selected", String(selected));
+        row.querySelector(".dirty-mark").classList.toggle("hidden", !isDirty(slot));
+    }
+
+    function refreshSelection(previousSlot) {
+        if (previousSlot !== state.selectedSlot) updateRow(previousSlot);
+        updateRow(state.selectedSlot);
+        renderEditor();
+    }
+
     function renderResidents() {
+        state.rows.clear();
         const residents = filteredResidents();
         elements.list.innerHTML = "";
         elements.empty.classList.toggle("hidden", residents.length !== 0);
@@ -119,24 +138,21 @@
         for (const resident of residents) {
             const row = document.createElement("button");
             row.type = "button";
-            row.className = "resident-row" +
-                (resident.slot === state.selectedSlot ? " selected" : "");
+            row.className = "resident-row";
             row.setAttribute("role", "option");
-            row.setAttribute("aria-selected", String(resident.slot === state.selectedSlot));
             row.innerHTML = `
                 <span class="resident-name"></span>
                 <span class="resident-slot">#${resident.slot}</span>
+                <i class="dirty-mark hidden"></i>
             `;
             row.querySelector(".resident-name").textContent =
                 resident.name || `家庭成员 ${resident.slot}`;
-            if (isDirty(resident.slot)) {
-                const mark = document.createElement("i");
-                mark.className = "dirty-mark";
-                row.appendChild(mark);
-            }
+            state.rows.set(resident.slot, row);
+            updateRow(resident.slot);
             row.addEventListener("click", () => {
+                const previousSlot = state.selectedSlot;
                 state.selectedSlot = resident.slot;
-                render();
+                refreshSelection(previousSlot);
             });
             elements.list.appendChild(row);
         }
@@ -222,7 +238,7 @@
             if (!draft) return;
             draft.schedules[key].start = Number(startSelect.value);
             draft.schedules[key].end = Number(endSelect.value);
-            render();
+            refreshSelection(state.selectedSlot);
         };
         startSelect.addEventListener("change", update);
         endSelect.addEventListener("change", update);
@@ -233,7 +249,7 @@
                 const draft = currentDraft();
                 if (!draft) return;
                 draft.schedules.guard.active = guardToggle.checked;
-                render();
+                refreshSelection(state.selectedSlot);
             });
         }
         return card;
@@ -300,6 +316,7 @@
         invokeNative("mhiyhApplySchedules", {
             slot: resident.slot,
             formId: resident.formId,
+            session: state.session,
             breakfast: {
                 start: draft.schedules.breakfast.start,
                 end: draft.schedules.breakfast.end
@@ -331,17 +348,17 @@
     function resetCurrent() {
         const resident = currentResident();
         if (!resident) return;
-        invokeNative("mhiyhResetSchedules", { slot: resident.slot, formId: resident.formId });
+        invokeNative("mhiyhResetSchedules", { slot: resident.slot, formId: resident.formId, session: state.session });
     }
 
     function mergeResidentState(newResidents, updatedSlot) {
-        const oldResidents = new Map(
-            state.residents.map(resident => [resident.slot, resident])
-        );
+        const oldResidents = state.bySlot;
+        const bySlot = new Map();
         const oldDrafts = state.drafts;
         const nextDrafts = new Map();
 
         for (const resident of newResidents) {
+            bySlot.set(resident.slot, resident);
             const oldResident = oldResidents.get(resident.slot);
             const oldDraft = oldDrafts.get(resident.slot);
             if (resident.slot !== updatedSlot && oldResident &&
@@ -351,6 +368,7 @@
             }
         }
 
+        state.bySlot = bySlot;
         state.residents = newResidents;
         state.drafts = nextDrafts;
     }
@@ -358,12 +376,16 @@
     window.mhiyhReceiveState = payload => {
         try {
             const data = typeof payload === "string" ? JSON.parse(payload) : payload;
+            if (state.session !== data.session) {
+                state.session = data.session;
+                state.drafts.clear();
+                state.selectedSlot = null;
+                state.search = elements.search.value = "";
+            }
             const previousSlot = state.selectedSlot;
             mergeResidentState(Array.isArray(data.residents) ? data.residents : [],
                 data.success ? data.updatedSlot : undefined);
-            state.selectedSlot = state.residents.some(
-                item => item.slot === previousSlot
-            ) ? previousSlot : (state.residents[0]?.slot ?? null);
+            state.selectedSlot = state.bySlot.has(previousSlot) ? previousSlot : (state.residents[0]?.slot ?? null);
             render();
             if (data.status) showToast(localizeNativeText(data.status), data.success === false);
         } catch (error) {

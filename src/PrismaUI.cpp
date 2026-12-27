@@ -136,10 +136,9 @@ namespace MMTYH
     void PrismaUIManager::OnGameReady()
     {
         ResolvePower();
+        ++_session;
         GrantAndFavoritePower();
-        if (_domReady && IsAvailable()) {
-            SendState();
-        }
+        Refresh();
     }
 
     bool PrismaUIManager::IsAvailable() const noexcept
@@ -206,13 +205,13 @@ namespace MMTYH
     {
         auto& manager = GetSingleton();
         manager._domReady = true;
-        manager.QueueGameTask([&manager]() { manager.SendState(); });
+        manager.QueueGameTask([&manager]() { manager.Refresh(); });
     }
 
     void PrismaUIManager::OnRequestState(const char*)
     {
         auto& manager = GetSingleton();
-        manager.QueueGameTask([&manager]() { manager.SendState(); });
+        manager.QueueGameTask([&manager]() { manager.Refresh(); });
     }
 
     void PrismaUIManager::OnApplySchedules(const char* argument)
@@ -279,14 +278,11 @@ namespace MMTYH
     std::string PrismaUIManager::BuildStateJSON(std::string_view status, bool success, int updatedSlot) const
     {
         auto& database = Database::GetSingleton();
-        const auto entries = database.MakeSnapshot();
+        const auto entries = database.SnapshotResidents();
         json residents = json::array();
 
-        for (const auto& entry : *entries) {
-            if (!entry.IsUsed()) {
-                continue;
-            }
-
+        residents.get_ref<json::array_t&>().reserve(entries.size());
+        for (const auto& entry : entries) {
             const bool guardConfigured = entry.guard.IsSet();
             const bool activeGuard = guardConfigured && entry.guardSchedule.enabled;
             const bool passiveGuard = guardConfigured && entry.passiveGuardSchedule.enabled;
@@ -316,6 +312,7 @@ namespace MMTYH
 
         return json{
             { "success", success },
+            { "session", _session },
             { "updatedSlot", updatedSlot },
             { "status", status },
             { "residentCount", residents.size() },
@@ -332,6 +329,9 @@ namespace MMTYH
                 throw std::invalid_argument("slot must be an integer");
             }
 
+            if (root.contains("session") && root.at("session") != _session) {
+                throw std::runtime_error("The resident is currently unavailable");
+            }
             const auto slot = root.at("slot").get<int>();
             auto& database = Database::GetSingleton();
             auto* actor = database.GetActorBySlot(slot);
@@ -415,6 +415,9 @@ namespace MMTYH
                 throw std::invalid_argument("slot must be an integer");
             }
 
+            if (root.contains("session") && root.at("session") != _session) {
+                throw std::runtime_error("The resident is currently unavailable");
+            }
             const auto slot = root.at("slot").get<int>();
             auto& database = Database::GetSingleton();
             auto* actor = database.GetActorBySlot(slot);

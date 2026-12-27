@@ -55,62 +55,32 @@ namespace
 
     std::int32_t GetRegisteredCount(RE::StaticFunctionTag*)
     {
-        const auto count =
-            static_cast<std::int32_t>(MMTYH::Database::GetSingleton().GetCount());
-        SKSE::log::info("[MHiYH Native] GetRegisteredCount returning={}", count);
-        return count;
+        return static_cast<std::int32_t>(MMTYH::Database::GetSingleton().GetCount());
     }
 
     RE::Actor* GetActorBySlot(RE::StaticFunctionTag*, std::int32_t slot)
     {
-        auto* actor = MMTYH::Database::GetSingleton().GetActorBySlot(slot);
-        SKSE::log::info(
-            "[MHiYH Native] GetActorBySlot slot={} returningRef={:08X}",
-            slot,
-            actor ? actor->GetFormID() : 0);
-        return actor;
+        return MMTYH::Database::GetSingleton().GetActorBySlot(slot);
     }
 
-    RE::BSFixedString GetResidentNameBySlot(
-        RE::StaticFunctionTag*,
-        std::int32_t slot)
+    RE::BSFixedString GetResidentNameBySlot(RE::StaticFunctionTag*, std::int32_t slot)
     {
-        // Keep the current return type unchanged for this diagnostic build.
-        // The log records the exact database string immediately before the
-        // value crosses the CommonLibSSE/Papyrus native boundary.
         const auto name = MMTYH::Database::GetSingleton().GetResidentNameBySlot(slot);
-        const RE::BSFixedString result(name.c_str());
-        SKSE::log::info(
-            "[MHiYH Native] GetResidentNameBySlot slot={} databaseName='{}' "
-            "returning='{}' length={}",
-            slot,
-            name,
-            static_cast<std::string_view>(result),
-            name.size());
-        return result;
+        return RE::BSFixedString(name.c_str());
     }
 
     std::int32_t GetNextRegisteredSlot(
-        RE::StaticFunctionTag*,
-        std::int32_t afterSlot,
-        RE::BSFixedString nameFilter)
+        RE::StaticFunctionTag*, std::int32_t afterSlot, RE::BSFixedString nameFilter)
     {
-        const auto filter = static_cast<std::string_view>(nameFilter);
-        const auto result =
-            MMTYH::Database::GetSingleton().GetNextUsedSlot(afterSlot, filter);
-        const auto resultName =
-            result >= 0 ?
-                MMTYH::Database::GetSingleton().GetResidentNameBySlot(result) :
-                std::string{};
+        return MMTYH::Database::GetSingleton().GetNextUsedSlot(
+            afterSlot, static_cast<std::string_view>(nameFilter));
+    }
 
-        SKSE::log::info(
-            "[MHiYH Native] GetNextRegisteredSlot afterSlot={} filter='{}' "
-            "returningSlot={} returningName='{}'",
-            afterSlot,
-            filter,
-            result,
-            resultName);
-        return result;
+    std::vector<std::int32_t> GetResidentPage(
+        RE::StaticFunctionTag*, std::int32_t page, RE::BSFixedString nameFilter)
+    {
+        return MMTYH::Database::GetSingleton().GetResidentPage(
+            page, static_cast<std::string_view>(nameFilter));
     }
 
     bool SetMarker(
@@ -430,6 +400,7 @@ namespace MMTYH::Papyrus
             "GetResidentNameBySlot",
             kScriptName,
             GetResidentNameBySlot);
+        vm->RegisterFunction("GetResidentPage", kScriptName, GetResidentPage);
         vm->RegisterFunction("GetNextRegisteredSlot", kScriptName, GetNextRegisteredSlot);
         vm->RegisterFunction("SetMarker", kScriptName, SetMarker);
         vm->RegisterFunction("SetMarkerLink", kScriptName, SetMarkerLink);

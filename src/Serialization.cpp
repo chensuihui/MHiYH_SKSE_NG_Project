@@ -146,7 +146,8 @@ namespace
     void SaveCallback(SKSE::SerializationInterface* serialization)
     {
         auto& database = MMTYH::Database::GetSingleton();
-        const auto count = database.GetCount();
+        const auto residents = database.SnapshotResidents();
+        const auto count = static_cast<std::uint32_t>(residents.size());
 
         if (!serialization->OpenRecord(
                 MMTYH::Serialization::kRecordType,
@@ -160,11 +161,10 @@ namespace
             return;
         }
 
-        database.ForEachUsed([serialization](const MMTYH::ActorData& entry) {
-            if (!serialization->WriteRecordData(&entry, sizeof(entry))) {
-                SKSE::log::error("Could not write MMTYH entry for {:08X}", entry.actorReferenceID);
-            }
-        });
+        if (count && !serialization->WriteRecordData(
+                residents.data(), static_cast<std::uint32_t>(count * sizeof(MMTYH::ActorData)))) {
+            SKSE::log::error("Could not write MMTYH residents");
+        }
     }
 
     void MigrateVersion1Entry(MMTYH::ActorData& entry)

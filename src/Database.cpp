@@ -159,7 +159,7 @@ namespace MMTYH
             return nullptr;
         }
 
-        ActorData entry{};
+        RE::FormID referenceID{};
         RE::Actor* cachedActor = nullptr;
         {
             std::shared_lock lock(_lock);
@@ -167,7 +167,7 @@ namespace MMTYH
             if (!_entries[index].IsUsed()) {
                 return nullptr;
             }
-            entry = _entries[index];
+            referenceID = _entries[index].actorReferenceID;
             cachedActor = _runtimeActors[index];
         }
 
@@ -178,12 +178,12 @@ namespace MMTYH
             return cachedActor;
         }
 
-        auto* actor = ResolveActor(entry.actorReferenceID);
+        auto* actor = ResolveActor(referenceID);
         if (!actor) {
             SKSE::log::warn(
                 "Could not resolve resident actor for slot={} ref={:08X}",
                 slot,
-                entry.actorReferenceID);
+                referenceID);
             return nullptr;
         }
 
@@ -191,8 +191,10 @@ namespace MMTYH
             std::unique_lock lock(_lock);
             const auto index = static_cast<std::size_t>(slot);
             if (_entries[index].IsUsed() &&
-                _entries[index].actorReferenceID == entry.actorReferenceID) {
+                _entries[index].actorReferenceID == referenceID) {
                 _runtimeActors[index] = actor;
+            } else {
+                return nullptr;
             }
         }
         return actor;
@@ -255,13 +257,35 @@ namespace MMTYH
         return entry.IsUsed() ? std::optional<ActorData>{ entry } : std::nullopt;
     }
 
-    std::unique_ptr<Database::SnapshotData> Database::MakeSnapshot() const
+    std::vector<ActorData> Database::SnapshotResidents() const
     {
-        auto snapshot = std::make_unique<SnapshotData>();
+        std::vector<ActorData> residents;
+        residents.reserve(GetCount());
+        ForEachUsed([&](const ActorData& entry) { residents.push_back(entry); });
+        return residents;
+    }
 
-        std::shared_lock lock(_lock);
-        *snapshot = _entries;
-        return snapshot;
+    std::vector<std::int32_t> Database::GetResidentPage(
+        std::int32_t page, std::string_view nameFilter) const
+    {
+        const auto filter = TrimAndLower(nameFilter);
+        std::array<std::uint16_t, kCapacity> matches;
+        std::int32_t registered = 0;
+        std::int32_t count = 0;
+        ForEachUsed([&](const ActorData& entry) {
+            ++registered;
+            if (filter.empty() || TrimAndLower(ReadResidentName(entry)).find(filter) != std::string::npos) {
+                matches[count++] = entry.slot;
+            }
+        });
+
+        // Keep the Papyrus array bounded even with a full registry.
+        constexpr std::int32_t pageSize = 10;
+        page = std::clamp(page, 0, count ? (count - 1) / pageSize : 0);
+        const auto start = page * pageSize;
+        std::vector<std::int32_t> result{ registered, count, page };
+        result.insert(result.end(), matches.begin() + start, matches.begin() + std::min(count, start + pageSize));
+        return result;
     }
 
     bool Database::SetMarker(RE::Actor* actor, MarkerKind kind, RE::TESObjectREFR* marker)

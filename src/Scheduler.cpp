@@ -79,9 +79,13 @@ namespace MMTYH
             return 0;
         }
 
-        // Database owns the authoritative resident, marker, and schedule data.
-        // Snapshot once so one generation is calculated against one coherent view.
-        const auto entries = Database::GetSingleton().MakeSnapshot();
+        // Capture only what the queue needs, without nesting the database and scheduler locks.
+        std::array<std::uint16_t, kCapacity> targets{};
+        std::bitset<kCapacity> used;
+        Database::GetSingleton().ForEachUsed([&](const ActorData& entry) {
+            used.set(entry.slot);
+            targets[entry.slot] = CalculateDesiredMask(entry, clock->hourOfDay);
+        });
 
         std::array<std::uint16_t, kCapacity> priorityOrder{};
         std::uint16_t priorityCount = 0;
@@ -93,18 +97,11 @@ namespace MMTYH
             _dirtySlots.reset();
 
             for (std::uint16_t slot = 0; slot < kCapacity; ++slot) {
-                const auto& data = (*entries)[slot];
                 auto& state = _states[slot];
+                const auto desiredMask = targets[slot];
+                state.latestDesiredMask = desiredMask;
 
-				std::uint16_t desiredMask = 0;
-
-				if (data.IsUsed()) {
-					desiredMask = CalculateDesiredMask(data, clock->hourOfDay);
-				}
-
-				state.latestDesiredMask = desiredMask;
-
-                if (forceFullSync && (data.IsUsed() || state.appliedMask != 0)) {
+                if (forceFullSync && (used.test(slot) || state.appliedMask != 0)) {
                     state.forceSyncGeneration = generation;
                 }
 
@@ -115,7 +112,7 @@ namespace MMTYH
                 // Its old commit can change appliedMask after this rebuild.
                 const bool olderSlotInFlight =
                     state.inFlightGeneration != 0 && state.inFlightGeneration != generation;
-                const bool needsChange = data.IsUsed() ?
+                const bool needsChange = used.test(slot) ?
                     (forcePending || state.dirty || !state.initialized || olderSlotInFlight ||
                      desiredMask != state.appliedMask) :
                     (state.appliedMask != 0 || olderSlotInFlight);
@@ -137,7 +134,7 @@ namespace MMTYH
             auto& database = Database::GetSingleton();
             for (std::uint16_t index = 0; index < priorityCount; ++index) {
                 const auto slot = priorityOrder[index];
-                if (!(*entries)[slot].IsUsed()) {
+                if (!used.test(slot)) {
                     continue;
                 }
 
@@ -223,6 +220,10 @@ namespace MMTYH
                 _states[slot].inFlightGeneration = _scheduleGeneration;
                 return static_cast<std::int32_t>(slot);
             }
+        }
+
+        if (_dirtySlots.none()) {
+            return -1;
         }
 
         // Safety fallback for a Slot re-dirtied after it was already popped, such
@@ -472,7 +473,6 @@ namespace MMTYH
             return -1.0F;
         }
 
-        const auto entries = Database::GetSingleton().MakeSnapshot();
         std::uint16_t nearestMinutes = std::numeric_limits<std::uint16_t>::max();
 
         const auto inspectSchedule = [&](const MarkerData& marker, const Schedule& schedule) {
@@ -492,11 +492,7 @@ namespace MMTYH
                 MinutesUntilBoundary(clock->minuteOfDay, endMinute));
         };
 
-        for (const auto& data : *entries) {
-            if (!data.IsUsed()) {
-                continue;
-            }
-
+        Database::GetSingleton().ForEachUsed([&](const ActorData& data) {
             inspectSchedule(data.breakfast, data.breakfastSchedule);
             inspectSchedule(data.lunch, data.lunchSchedule);
             inspectSchedule(data.dinner, data.dinnerSchedule);
@@ -504,7 +500,7 @@ namespace MMTYH
             inspectSchedule(data.work, data.workSchedule);
             inspectSchedule(data.guard, data.guardSchedule);
             inspectSchedule(data.guard, data.passiveGuardSchedule);
-        }
+        });
 
         if (nearestMinutes == std::numeric_limits<std::uint16_t>::max()) {
             return -1.0F;

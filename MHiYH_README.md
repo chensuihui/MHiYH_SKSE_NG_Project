@@ -2,7 +2,7 @@
 
 Native SKSE/CommonLibSSE-NG backend for **My Home Is Your Home SKSE NG** for Skyrim Special Edition and Anniversary Edition.
 
-The current source version is **0.6.3** and builds `MHiYH.dll`. This branch includes the optional Prisma UI schedule-manager integration described in [PRISMA_UI_PATCH_README.md](PRISMA_UI_PATCH_README.md).
+The current source version is **0.6.4** and builds `MHiYH.dll`. This branch includes the optional Prisma UI schedule-manager integration described in [PRISMA_UI_PATCH_README.md](PRISMA_UI_PATCH_README.md).
 
 > This repository contains the native DLL data layer, Papyrus sources and localized web assets under ui/. The companion `MHiYH.esl`, Quest records, AI Packages, compiled PEX files, and release package are maintained separately.
 
@@ -91,8 +91,10 @@ MCM enumeration uses:
 ```papyrus
 Actor Function GetActorBySlot(Int aiSlot) Global Native
 String Function GetResidentNameBySlot(Int aiSlot) Global Native
-Int Function GetNextRegisteredSlot(Int aiAfterSlot, String asNameFilter = "") Global Native
+Int[] Function GetResidentPage(Int aiPage, String asNameFilter = "") Global Native
 ```
+
+Update the DLL, MMTYHNative.pex and localized MCM scripts together. GetResidentPage returns the registered count, match count, clamped page index and up to ten resident slots. GetNextRegisteredSlot remains available for older scripts.
 
 Each occupied `ActorData` slot stores the follower's UTF-8 full name. Registration and load-time recovery refresh that field from the live Actor when possible, while the MCM reads and filters the stored database value directly.
 

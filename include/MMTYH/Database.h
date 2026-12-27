@@ -5,7 +5,7 @@
 #include <SKSE/SKSE.h>
 
 #include <array>
-#include <memory>
+#include <vector>
 #include <optional>
 #include <shared_mutex>
 #include <string>
@@ -31,13 +31,9 @@ namespace MMTYH
             std::string_view nameFilter) const;
         [[nodiscard]] std::optional<ActorData> GetEntryBySlot(std::int32_t slot) const;
 
-        using SnapshotData = std::array<ActorData, kCapacity>;
-
-        // ActorData is intentionally large because every resident owns several
-        // marker transforms and schedules. Returning SnapshotData by value would
-        // place roughly 450 KiB in the caller's stack frame. Keep coherent
-        // snapshots on the heap instead.
-        [[nodiscard]] std::unique_ptr<SnapshotData> MakeSnapshot() const;
+        [[nodiscard]] std::vector<ActorData> SnapshotResidents() const;
+        [[nodiscard]] std::vector<std::int32_t> GetResidentPage(
+            std::int32_t page, std::string_view filter) const;
 
         bool SetMarker(RE::Actor* actor, MarkerKind kind, RE::TESObjectREFR* marker);
         bool ClearMarker(RE::Actor* actor, MarkerKind kind);

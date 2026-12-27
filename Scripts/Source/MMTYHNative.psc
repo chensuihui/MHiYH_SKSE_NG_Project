@@ -13,6 +13,8 @@ Bool Function UnregisterActor(Actor akActor) Global Native
 Bool Function IsRegistered(Actor akActor) Global Native
 Int Function GetSlot(Actor akActor) Global Native
 Int Function GetRegisteredCount() Global Native
+; [registered count, match count, clamped page index, up to ten slot IDs]
+Int[] Function GetResidentPage(Int aiPage, String asNameFilter = "") Global Native
 Actor Function GetActorBySlot(Int aiSlot) Global Native
 String Function GetResidentNameBySlot(Int aiSlot) Global Native
 Int Function GetNextRegisteredSlot(Int aiAfterSlot, String asNameFilter = "") Global Native

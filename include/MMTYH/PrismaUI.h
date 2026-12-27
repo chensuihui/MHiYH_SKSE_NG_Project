@@ -61,6 +61,7 @@ namespace MMTYH
         [[nodiscard]] std::string BuildStateJSON(std::string_view status, bool success, int updatedSlot) const;
 
         PRISMA_UI_API::IVPrismaUI2* _api{ nullptr };
+        std::uint32_t _session{ 0 };
         PrismaView _view{ 0 };
         RE::SpellItem* _power{ nullptr };
         std::atomic_bool _initialized{ false };

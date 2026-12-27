@@ -1,12 +1,10 @@
 ﻿Scriptname MHiYHMCM extends SKI_ConfigBase
 
-; Resident picker and schedule editor v12:
+; Resident picker and schedule editor v15:
 ; - no String[] display-name buffer
 ; - no dynamic resident OID map
 ; - ten fixed state options per page
 ; - names are read from ActorData.fullName through GetResidentNameBySlot()
-; - diagnostic logging records both native-side return values (MHiYH.log)
-;   and the values Papyrus receives (Papyrus.0.log)
 ; - selected resident row has no redundant "Resident" label
 ; - ordinary Enabled toggles remain read-only package-state previews
 ; - Guard keeps one read-only Enabled state plus one editable Active Guard mode toggle
@@ -134,18 +132,6 @@ EndEvent
 Event OnConfigClose()
     Dirty = False
 EndEvent
-
-Function TraceNativeInt(String asCall, Int aiValue)
-    Debug.Trace("[MHiYH MCM] Native " + asCall + " -> " + aiValue)
-EndFunction
-
-Function TraceNativeString(String asCall, String asValue)
-    Debug.Trace("[MHiYH MCM] Native " + asCall + " -> '" + asValue + "'")
-EndFunction
-
-Function TraceNativeActor(String asCall, Actor akValue)
-    Debug.Trace("[MHiYH MCM] Native " + asCall + " -> " + akValue)
-EndFunction
 
 Event OnPageReset(String aPage)
     RebuildResidentPage()
@@ -350,38 +336,24 @@ EndFunction
 Function RebuildResidentPage()
     ClearVisibleResidents()
 
-    Int registeredCount = MMTYHNative.GetRegisteredCount()
-    TraceNativeInt("GetRegisteredCount()", registeredCount)
-
-    Int pageStart = CurrentResidentPage * ResidentsPerPage
-    Int matchIndex = 0
-    Int slot = MMTYHNative.GetNextRegisteredSlot(-1, SearchText)
-    TraceNativeInt("GetNextRegisteredSlot(after=-1, filter='" + SearchText + "')", slot)
-
-    While slot >= 0
-        If matchIndex >= pageStart && VisibleResidentCount < ResidentsPerPage
-            String nativeName = MMTYHNative.GetResidentNameBySlot(slot)
-            TraceNativeString("GetResidentNameBySlot(slot=" + slot + ")", nativeName)
-            SetVisibleResident(VisibleResidentCount, slot, nativeName)
-            Debug.Trace("[MHiYH MCM] Buffered resident index=" + VisibleResidentCount + " slot=" + slot + " name='" + nativeName + "'")
-            VisibleResidentCount += 1
-        EndIf
-
-        matchIndex += 1
-        Int previousSlot = slot
-        slot = MMTYHNative.GetNextRegisteredSlot(previousSlot, SearchText)
-        TraceNativeInt("GetNextRegisteredSlot(after=" + previousSlot + ", filter='" + SearchText + "')", slot)
-    EndWhile
-
-    TotalResidentMatches = matchIndex
-
-    ; If filtering or unregistering made the current page empty, move to the
-    ; last valid page and enumerate once more.
-    If TotalResidentMatches > 0 && VisibleResidentCount <= 0 && CurrentResidentPage > 0
-        CurrentResidentPage = (TotalResidentMatches - 1) / ResidentsPerPage
-        RebuildResidentPage()
+    Int[] pageData = MMTYHNative.GetResidentPage(CurrentResidentPage, SearchText)
+    If pageData == None || pageData.Length < 3
+        TotalResidentMatches = 0
+        CurrentResidentPage = 0
+        ResidentSummaryText = ""
+        ResidentPageText = "1 / 1"
         Return
     EndIf
+    Int registeredCount = pageData[0]
+    TotalResidentMatches = pageData[1]
+    CurrentResidentPage = pageData[2]
+    Int index = 3
+    While index < pageData.Length
+        Int slot = pageData[index]
+        SetVisibleResident(VisibleResidentCount, slot, MMTYHNative.GetResidentNameBySlot(slot))
+        VisibleResidentCount += 1
+        index += 1
+    EndWhile
 
     ResidentSummaryText = registeredCount + " 名已登记；" + TotalResidentMatches + " 名匹配"
 
@@ -398,7 +370,6 @@ Actor Function ResolveResidentActor(Int aiSlot)
     EndIf
 
     Actor resident = MMTYHNative.GetActorBySlot(aiSlot)
-    TraceNativeActor("GetActorBySlot(slot=" + aiSlot + ")", resident)
     If resident != None
         Return resident
     EndIf
@@ -429,7 +400,6 @@ Bool Function EnsureValidSelection()
         SelectedName = ResidentName0
     ElseIf SelectedSlot >= 0
         SelectedName = MMTYHNative.GetResidentNameBySlot(SelectedSlot)
-        TraceNativeString("GetResidentNameBySlot(selectedSlot=" + SelectedSlot + ")", SelectedName)
         If SelectedName == ""
             SelectedName = "居民槽位 " + SelectedSlot
         EndIf
@@ -442,9 +412,7 @@ EndFunction
 
 Function SelectVisibleResident(Int aiIndex)
     Int targetSlot = GetVisibleResidentSlot(aiIndex)
-    Debug.Trace("[MHiYH MCM] SelectVisibleResident entered index=" + aiIndex + " targetSlot=" + targetSlot + " currentSlot=" + SelectedSlot)
     If targetSlot < 0
-        Debug.Trace("[MHiYH MCM] SelectVisibleResident rejected invalid target slot")
         Return
     EndIf
 
@@ -459,10 +427,8 @@ Function SelectVisibleResident(Int aiIndex)
     SelectedSlot = targetSlot
     SelectedActor = ResolveResidentActor(SelectedSlot)
     SelectedName = GetVisibleResidentName(aiIndex)
-    Debug.Trace("[MHiYH MCM] Selected buffered value slot=" + SelectedSlot + " actor=" + SelectedActor + " name='" + SelectedName + "'")
     If SelectedName == ""
         SelectedName = MMTYHNative.GetResidentNameBySlot(SelectedSlot)
-        TraceNativeString("GetResidentNameBySlot(selectedSlot=" + SelectedSlot + ", fallback)", SelectedName)
     EndIf
 
     LoadSelectedSchedule()
